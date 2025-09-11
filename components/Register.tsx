@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 
 const Register: React.FC = () => {
   const [name, setName] = useState('');
@@ -10,7 +11,7 @@ const Register: React.FC = () => {
   const [success, setSuccess] = useState('');
   const navigate = useNavigate();
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -22,7 +23,6 @@ const Register: React.FC = () => {
       setError('Email is required');
       return;
     }
-    // Simple email validation
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setError('Please enter a valid email address');
       return;
@@ -39,15 +39,13 @@ const Register: React.FC = () => {
       setError('Passwords do not match');
       return;
     }
-    const users = JSON.parse(localStorage.getItem('users') || '{}');
-    if (users[email]) {
-      setError('Email already registered');
-      return;
+    try {
+      await axios.post('http://localhost:5000/register', { name, email, password });
+      setSuccess('Registration successful! You can now login.');
+      setTimeout(() => navigate('/login'), 1500);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Registration failed');
     }
-    users[email] = { name, email, password };
-    localStorage.setItem('users', JSON.stringify(users));
-    setSuccess('Registration successful! You can now login.');
-    setTimeout(() => navigate('/login'), 1500);
   };
 
   return (

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -7,16 +8,16 @@ const Login: React.FC = () => {
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const users = JSON.parse(localStorage.getItem('users') || '{}');
-    const user = users[email];
-    if (user && user.password === password) {
-      localStorage.setItem('loggedInUser', email);
+    setError('');
+    try {
+      const res = await axios.post('http://localhost:5000/login', { email, password });
+      localStorage.setItem('loggedInUser', res.data.user.email);
       window.dispatchEvent(new Event('user-auth-change'));
       navigate('/');
-    } else {
-      setError('Invalid email or password');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Login failed');
     }
   };
 
