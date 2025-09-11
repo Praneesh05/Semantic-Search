@@ -1,73 +1,48 @@
-import type { PubMedArticle } from '../types';
-
-const mockArticles: PubMedArticle[] = [
-  {
-    uid: '31348897',
-    pubdate: '2019-07-26',
-    title: 'Deep learning for healthcare: review, opportunities and challenges.',
-    authors: [
-      { name: 'Esteva, A.' },
-      { name: 'Robicquet, A.' },
-      { name: 'Ramsundar, B.' },
-      { name: 'Kuleshov, V.' },
-      { name: 'DePristo, M.' },
-      { name: 'Chou, K.' },
-      { name: 'Cui, C.' },
-      { name: 'Corrado, G.' },
-      { name: 'Thrun, S.' },
-      { name: 'Dean, J.' },
-    ],
-    source: 'Brief Bioinform',
-  },
-  {
-    uid: '29422512',
-    pubdate: '2018-02-09',
-    title: 'Opportunities and challenges in deep learning.',
-    authors: [{ name: 'Alom, M. Z.' }, { name: 'Taha, T. M.' }, { name: 'Yakopcic, C.' }, { name: 'Westberg, S.' }, { name: 'Sidike, P.' }, { name: 'Nasrin, M. S.' }, { name: 'Hasan, M.' }, { name: 'Van Essen, B. C.' }, { name: 'Awwal, A. A. S.' }, { name: 'Asari, V. K.' }],
-    source: 'arXiv',
-  },
-  {
-    uid: '33580431',
-    pubdate: '2021-02-13',
-    title: 'Natural language processing for healthcare: A review.',
-    authors: [{ name: 'Tricco, A. C.' }, { name: 'Lillie, E.' }, { name: 'Zarin, W.' }, { name: 'O\'Brien, K. K.' }, { name: 'Colquhoun, H.' }, { name: 'Levac, D.' }, { name: 'Moher, D.' }, { name: 'Peters, M. D. J.' }, { name: 'Horsley, T.' }, { name: 'Weeks, L.' }],
-    source: 'J Am Med Inform Assoc',
-  },
-  {
-    uid: '35048590',
-    pubdate: '2022-01-20',
-    title: 'A guide to using the PubMed API for frontend development.',
-    authors: [{ name: 'User, F.' }, { name: 'Developer, A.' }],
-    source: 'Journal of Frontend Examples',
-  },
-];
+import type { PubMedArticle, FilterState } from '../types';
+import axios from 'axios';
 
 /**
- * Mocks a search request to the PubMed API.
- * This is a frontend-only implementation and does not make any real network requests.
+ * Sends a search request to the PubMed API backend.
  * @param query The search query string.
- * @returns A promise that resolves to an array of mock PubMed articles.
+ * @param filters Optional filters to apply to the search.
+ * @param retmax Maximum number of results to return.
+ * @returns A promise that resolves to an array of PubMed articles.
  */
-export async function searchPubMed(query: string): Promise<PubMedArticle[]> {
-  console.log('Mocking PubMed search for query:', query);
+export async function searchPubMed(query: string, filters?: FilterState, retmax: number = 10): Promise<PubMedArticle[]> {
+  console.log('Searching PubMed for query:', query);
   
-  // Simulate a network delay
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  // Return empty array if the mock query contains "empty" to test the no-results case
-  if (query.toLowerCase().includes('empty')) {
+  try {
+    // Map frontend filters to backend filter format
+    const backendFilters = {
+      pub_year_range: "All",
+      article_types: filters?.publicationTypes || [],
+      custom_range: filters?.fromDate && filters?.toDate ? 
+        [parseInt(filters.fromDate), parseInt(filters.toDate)] : null
+    };
+    
+    // If date range is specified, set pub_year_range to "Custom Range"
+    if (filters?.fromDate && filters?.toDate) {
+      backendFilters.pub_year_range = "Custom Range";
+    }
+    
+    // Call the backend API
+    const response = await axios.post('http://localhost:8000/search/advanced', {
+      query,
+      retmax,
+      filters: backendFilters
+    });
+    
+    // Transform the backend response to match our frontend PubMedArticle type
+    return response.data.results.map((article: any) => ({
+      uid: article.PMID,
+      pubdate: article.Year + '-01-01', // Using January 1st as default since we only have year
+      title: article.Title,
+      authors: article.Authors.split(', ').map((name: string) => ({ name })),
+      source: article.Journal,
+      abstract: article.Abstract
+    }));
+  } catch (error) {
+    console.error('Error searching PubMed:', error);
     return [];
   }
-
-  // Return a filtered list based on the query for a slightly more realistic mock
-  const searchTerms = query.toLowerCase().split(' ').filter(t => !t.includes('[') && !t.includes(']'));
-  if (searchTerms.length > 0 && searchTerms[0] !== '') {
-    const filteredArticles = mockArticles.filter(article => {
-        const articleText = `${article.title} ${article.authors.map(a => a.name).join(' ')} ${article.source}`.toLowerCase();
-        return searchTerms.some(term => articleText.includes(term.replace(/"/g, '')));
-    });
-    if (filteredArticles.length > 0) return filteredArticles;
-  }
-
-  return mockArticles;
 }

@@ -8,7 +8,7 @@ import ResultsList from './components/ResultsList';
 import Login from './components/Login';
 import Register from './components/Register';
 import { BookIcon } from './components/icons/BookIcon';
-import { SpinnerIcon } from './components/SpinnerIcon';
+import { SpinnerIcon } from './components/icons/SpinnerIcon';
 import type { Query, FilterState, PubMedArticle } from './types';
 import { generatePubMedQuery } from './services/geminiService';
 import { searchPubMed } from './services/pubmedService';
@@ -60,7 +60,7 @@ const App: React.FC = () => {
       if (!optimizedQuery) {
         throw new Error("Could not generate a valid search query.");
       }
-      const articles = await searchPubMed(optimizedQuery);
+      const articles = await searchPubMed(optimizedQuery, filters, 20);
       setResults(articles);
     } catch (err) {
       console.error(err);
@@ -72,8 +72,35 @@ const App: React.FC = () => {
 
   const renderContent = () => {
     if (searched) {
-      return null;
+      if (isLoading) {
+        return (
+          <div className="text-center py-16 text-slate-500">
+            <SpinnerIcon className="mx-auto h-12 w-12 text-blue-500 animate-spin" />
+            <h2 className="mt-4 text-xl font-semibold">Searching...</h2>
+            <p className="mt-1">Fetching articles from PubMed</p>
+          </div>
+        );
+      }
+      
+      if (error) {
+        return (
+          <div className="text-center py-16 text-slate-500">
+            <div className="mx-auto h-12 w-12 text-red-500 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h2 className="mt-4 text-xl font-semibold text-red-600">Error</h2>
+            <p className="mt-1">{error}</p>
+          </div>
+        );
+      }
+      
+      if (results) {
+        return <ResultsList articles={results} />;
+      }
     }
+    
     return (
       <div className="text-center py-16 text-slate-500">
         <BookIcon className="mx-auto h-12 w-12 text-slate-400" />

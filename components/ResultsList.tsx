@@ -23,6 +23,11 @@ const ArticleCard: React.FC<{ article: PubMedArticle }> = ({ article }) => (
       <p className="text-sm text-slate-500 mt-2">
         <span className="font-semibold">{article.source}</span> &middot; {new Date(article.pubdate).toLocaleDateString()}
       </p>
+      {article.abstract && (
+        <div className="mt-3 text-sm text-slate-700 line-clamp-3">
+          {article.abstract}
+        </div>
+      )}
     </a>
   </li>
 );
