@@ -13,10 +13,14 @@ const Login: React.FC = () => {
     setError('');
     try {
       const res = await axios.post('http://localhost:5000/login', { email, password });
-      localStorage.setItem('loggedInUser', res.data.user.email);
+      const { token, user } = res.data;
+      // Persist auth info consistently
+      localStorage.setItem('jwt_token', token);
+      localStorage.setItem('loggedInUser', JSON.stringify(user));
+      // Signal auth state change for same-tab
       window.dispatchEvent(new Event('user-auth-change'));
-      navigate('/');
-    } catch (err) {
+      navigate('/home');
+    } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     }
   };

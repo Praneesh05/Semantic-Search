@@ -1,9 +1,9 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Tuple, Union
 from datetime import datetime, timezone
-import requests, re, hashlib
+import requests, re, hashlib, jwt
 from pymongo import MongoClient
 import xml.etree.ElementTree as ET
 
@@ -17,19 +17,27 @@ app = FastAPI(title="PubMed Advanced Search API")
 # -----------------------------
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins
+    allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["*"],  # Allow all methods
-    allow_headers=["*"],  # Allow all headers
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # -----------------------------
 # MongoDB Setup
 # -----------------------------
-connection_string = "mongodb+srv://cts:tharukesh20@cluster0.nn8z7fd.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
+connection_string = "mongodb+srv://praneeshroshan_db_user:0F6f0m54x4MJ9Qbz@cts.aevkhjk.mongodb.net/?retryWrites=true&w=majority&appName=CTS"
 mongo_client = MongoClient(connection_string)
 db = mongo_client["pubmed_db"]
-advanced_collection = db["advanced_articles"]
+advanced_collection = db["articles"]
+history_collection = db["search_history"]
+
+# -----------------------------
+# JWT Secret (must match Express)
+# -----------------------------
+JWT_SECRET = "supersecretkey"  # ⚠️ must be the same as in server.js
+JWT_ALGORITHM = "HS256"
+
 
 # -----------------------------
 # NCBI API Key
@@ -54,6 +62,23 @@ class AdvancedQuery(BaseModel):
     filters: Optional[SearchFilters] = None
 
 # -----------------------------
+# JWT Decode Dependency
+# -----------------------------
+def get_current_user(authorization: str = Header(...)):
+    print("Authorization header:", authorization)
+    try:
+        scheme, token = authorization.split()
+        print("Token:", token)
+        if scheme.lower() != "bearer":
+            raise HTTPException(status_code=401, detail="Invalid auth scheme")
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        print("JWT payload:", payload)
+        return payload["id"]  # adjust key if needed
+    except Exception as e:
+        print("JWT error:", e)
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+# -----------------------------
 # Utility Functions
 # -----------------------------
 def normalize_query(query: str) -> str:
@@ -76,7 +101,7 @@ def save_results_to_cache(query: str, results: list):
         "normalized_query": normalize_query(query),
         "query_hash": qhash,
         "results": results,
-        "timestamp": datetime.now(timezone.utc)
+        "timestamp": datetime.now(timezone.utc),
     }
     advanced_collection.update_one({"query_hash": qhash}, {"$set": doc}, upsert=True)
 
@@ -105,19 +130,19 @@ def build_search_term(query: str, filters: Optional[SearchFilters] = None):
             term += f" AND ({types_query})"
 
         if filters.languages:
-            lang_query = " OR ".join([f'{l}[la]' for l in filters.languages])
+            lang_query = " OR ".join([f"{l}[la]" for l in filters.languages])
             term += f" AND ({lang_query})"
 
         if filters.species:
-            species_query = " OR ".join([f'{s}[MeSH Terms]' for s in filters.species])
+            species_query = " OR ".join([f"{s}[MeSH Terms]" for s in filters.species])
             term += f" AND ({species_query})"
 
         if filters.sex:
-            sex_query = " OR ".join([f'{s}[MeSH Terms]' for s in filters.sex])
+            sex_query = " OR ".join([f"{s}[MeSH Terms]" for s in filters.sex])
             term += f" AND ({sex_query})"
 
         if filters.age:
-            age_query = " OR ".join([f'{a}[MeSH Terms]' for a in filters.age])
+            age_query = " OR ".join([f"{a}[MeSH Terms]" for a in filters.age])
             term += f" AND ({age_query})"
 
     return term
@@ -129,7 +154,7 @@ def pubmed_esearch(search_term: str, retmax: int = 20):
         "term": search_term,
         "retmax": retmax,
         "retmode": "xml",
-        "api_key": API_KEY
+        "api_key": API_KEY,
     }
     r = requests.get(url, params=params, timeout=10)
     root = ET.fromstring(r.content)
@@ -144,7 +169,7 @@ def pubmed_efetch_text(pmids: list, keyword: str = ""):
     params = {"db": "pubmed", "id": ids, "retmode": "xml", "api_key": API_KEY}
 
     r = requests.get(url, params=params, timeout=10)
-    r.encoding = 'utf-8'
+    r.encoding = "utf-8"
     try:
         root = ET.fromstring(r.text)
     except ET.ParseError:
@@ -170,42 +195,85 @@ def pubmed_efetch_text(pmids: list, keyword: str = ""):
             title = re.sub(f"({keyword})", r"\1**", title, flags=re.IGNORECASE)
             abstract = re.sub(f"({keyword})", r"\1**", abstract, flags=re.IGNORECASE)
 
-        results.append({
-            "PMID": pmid,
-            "Title": title,
-            "Journal": journal,
-            "Year": pub_year,
-            "Authors": authors,
-            "Abstract": abstract,
-            "Link": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/"
-        })
+        results.append(
+            {
+                "PMID": pmid,
+                "Title": title,
+                "Journal": journal,
+                "Year": pub_year,
+                "Authors": authors,
+                "Abstract": abstract,
+                "Link": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+            }
+        )
 
     if keyword:
         results.sort(key=lambda x: 0 if re.search(keyword, x["Title"], re.IGNORECASE) else 1)
     return results
 
 # -----------------------------
-# API Endpoint: Advanced Search Only
+# API Endpoint: Advanced Search
 # -----------------------------
 @app.post("/search/advanced")
-def search_pubmed(query: AdvancedQuery):
+def search_pubmed(query: AdvancedQuery, user_id: str = Depends(get_current_user)):
     if not query.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
     cached = get_cached_results(query.query)
-    if cached:
-        return {"source": "cache", "results": cached}
+    results = cached
+    source = "cache"
 
-    search_term = build_search_term(query.query, query.filters)
-    pmids = pubmed_esearch(search_term, retmax=query.retmax)
-    results = pubmed_efetch_text(pmids, keyword=query.query)
+    if not results:
+        search_term = build_search_term(query.query, query.filters)
+        pmids = pubmed_esearch(search_term, retmax=query.retmax)
+        results = pubmed_efetch_text(pmids, keyword=query.query)
+        if results:
+            save_results_to_cache(query.query, results)
+        source = "api"
 
-    if results:
-        save_results_to_cache(query.query, results)
+    # Save user search history
+    history_doc = {
+        "user_id": user_id,
+        "query": query.query,
+        "filters": query.filters.dict() if query.filters else {},
+        "timestamp": datetime.now(timezone.utc),
+        "results_count": len(results),
+    }
+    history_collection.insert_one(history_doc)
 
-    return {"source": "api", "results": results}
+    return {"source": source, "results": results}
 
 # -----------------------------
-# Run:
-# uvicorn pubmed_advanced_api_only:app --reload
+# API Endpoint: Get User History
 # -----------------------------
+@app.get("/history")
+def get_history(user_id: str = Depends(get_current_user)):
+    history = list(history_collection.find({"user_id": user_id}, {"_id": 0}))
+    return {"history": history}
+
+# -----------------------------
+# API Endpoint: List cached advanced queries (filtered by current user)
+# -----------------------------
+@app.get("/cache/advanced")
+def list_cached_advanced(user_id: str = Depends(get_current_user)):
+    # Collect this user's queries from history and hash them
+    user_history = list(history_collection.find({"user_id": user_id}, {"_id": 0, "query": 1}))
+    query_hashes = list({hash_query(h.get("query", "")) for h in user_history if h.get("query")})
+
+    if not query_hashes:
+        return {"items": []}
+
+    # Fetch only cached items whose query_hash is in the user's set
+    items = list(
+        advanced_collection.find(
+            {"query_hash": {"$in": query_hashes}},
+            {"_id": 0}
+        )
+    )
+
+    # Optional: sort by timestamp desc if present
+    try:
+        items.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
+    except Exception:
+        pass
+    return {"items": items}

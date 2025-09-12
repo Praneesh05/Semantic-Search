@@ -1,5 +1,6 @@
 import type { PubMedArticle, FilterState } from '../types';
 import axios from 'axios';
+import { ADVANCED_API_BASE } from '../constants';
 
 /**
  * Sends a search request to the PubMed API backend.
@@ -10,32 +11,33 @@ import axios from 'axios';
  */
 export async function searchPubMed(query: string, filters?: FilterState, retmax: number = 10): Promise<PubMedArticle[]> {
   console.log('Searching PubMed for query:', query);
-  
+
   try {
-    // Map frontend filters to backend filter format
-    const backendFilters = {
+    const token = localStorage.getItem('jwt_token'); // JWT from login
+    if (!token) {
+      throw new Error('You must be logged in to search.');
+    }
+
+    const backendFilters: any = {
       pub_year_range: "All",
       article_types: filters?.publicationTypes || [],
       custom_range: filters?.fromDate && filters?.toDate ? 
         [parseInt(filters.fromDate), parseInt(filters.toDate)] : null
     };
     
-    // If date range is specified, set pub_year_range to "Custom Range"
     if (filters?.fromDate && filters?.toDate) {
       backendFilters.pub_year_range = "Custom Range";
     }
-    
-    // Call the backend API
-    const response = await axios.post('http://localhost:8000/search/advanced', {
-      query,
-      retmax,
-      filters: backendFilters
-    });
-    
-    // Transform the backend response to match our frontend PubMedArticle type
+
+    const response = await axios.post(
+      `${ADVANCED_API_BASE}/search/advanced`,
+      { query, retmax, filters: backendFilters },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+
     return response.data.results.map((article: any) => ({
       uid: article.PMID,
-      pubdate: article.Year + '-01-01', // Using January 1st as default since we only have year
+      pubdate: article.Year + '-01-01',
       title: article.Title,
       authors: article.Authors.split(', ').map((name: string) => ({ name })),
       source: article.Journal,
@@ -43,6 +45,15 @@ export async function searchPubMed(query: string, filters?: FilterState, retmax:
     }));
   } catch (error) {
     console.error('Error searching PubMed:', error);
-    return [];
+    throw error;
   }
 }
+
+export async function listCachedAdvanced(): Promise<any[]> {
+  const token = localStorage.getItem('jwt_token');
+  const res = await axios.get(`${ADVANCED_API_BASE}/cache/advanced`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+  return res.data?.items ?? [];
+}
+
