@@ -21,7 +21,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <Header onFilterToggle={() => {}} />
       <div className="flex flex-1 min-h-0">
         <Sidebar />
-        <main className="flex-1 bg-slate-50 min-h-0 overflow-auto">{children}</main>
+        <main className="ml-56 flex-1 bg-slate-50 min-h-0 overflow-auto">{children}</main>
       </div>
     </div>
   );
@@ -97,8 +97,15 @@ const App: React.FC = () => {
             </ProtectedLayout>
           }
         />
-        <Route path="/" element={<Navigate to="/dashboard" />} />
-        <Route path="*" element={<Navigate to="/dashboard" />} />
+        <Route
+  path="/"
+  element={
+    localStorage.getItem("loggedInUser")
+      ? <Navigate to="/home" />
+      : <Navigate to="/login" />
+  }
+/>
+        <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
     </Router>
   );

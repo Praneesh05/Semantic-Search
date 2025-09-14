@@ -18,5 +18,5 @@ export const PUBLICATION_TYPES = [
 ];
 
 export const ADVANCED_API_BASE = 'http://127.0.0.1:8000';
-export const CHATBOT_API_BASE = 'http://127.0.0.1:8001';
+export const CHATBOT_API_BASE = 'http://127.0.0.1:8002';
 export const GROQ_API_BASE = 'http://127.0.0.1:8001'; // update if groq runs on another port

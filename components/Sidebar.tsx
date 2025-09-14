@@ -16,7 +16,7 @@ const Sidebar: React.FC = () => {
     `block px-4 py-2 rounded-md ${isActive ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-200'}`;
 
   return (
-    <aside className="w-56 bg-white border-r border-slate-200 h-full sticky top-0 p-4 flex flex-col gap-2 overflow-hidden">
+    <aside className="fixed top-16 left-0 w-56 h-[calc(100vh-4rem)] bg-white border-r border-slate-200 p-4 flex flex-col gap-2 overflow-hidden">
       <NavLink to="/dashboard" className={linkClass}>Dashboard</NavLink>
       <NavLink to="/home" className={linkClass}>Home</NavLink>
 
@@ -36,14 +36,7 @@ const Sidebar: React.FC = () => {
         </div>
       )}
 
-      <button onClick={() => setOpen(o => ({ ...o, chatbot: !o.chatbot }))} className="text-left px-4 py-2 rounded-md text-slate-700 hover:bg-slate-200">Chatbot</button>
-      {open.chatbot && (
-        <div className="ml-4 flex flex-col gap-1">
-          <NavLink to="/chatbot" className={linkClass}>Biomedical Tutor</NavLink>
-        </div>
-      )}
-
-      <NavLink to="/profile" className={linkClass}>Profile</NavLink>
+      
       <button onClick={handleLogout} className="mt-auto px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">Logout</button>
     </aside>
   );

@@ -25,6 +25,13 @@ if not groq_api_key or not mongo_uri:
 # ----------------------------- 
 client_groq = Groq(api_key=groq_api_key) 
 mongo_client = MongoClient(mongo_uri) 
+
+try:
+    mongo_client.admin.command("ping")  # quick connection test
+    print("✅ MongoDB connected successfully")
+except Exception as e:
+    print("❌ MongoDB connection failed:", e)
+    
 db = mongo_client["pubmed_db"] 
 collection = db["chatbot_articles"] 
 
@@ -171,4 +178,4 @@ def root():
 # ----------------------------- 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8001)
+    uvicorn.run(app, host="127.0.0.1", port=8002)
